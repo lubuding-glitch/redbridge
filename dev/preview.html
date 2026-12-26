@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RedBridge UI Preview (dev)</title>
+    <style>
+      body { margin: 0; background: #141416; color: #ddd; font: 13px/1.5 system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; padding: 20px; box-sizing: border-box; }
+      .wrap { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+      .bar { font-size: 12px; color: #aaa; }
+      iframe { width: 400px; height: 740px; border: 1px solid #333; border-radius: 16px; background: #fff; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="bar">Dev preview — mocks <code>chrome.storage.local</code> &amp; <code>chrome.tabs</code> with sample data (no real network calls).</div>
+      <iframe id="frame" title="RedBridge Side Panel Preview"></iframe>
+    </div>
+    <script>
+      // Provide a lightweight chrome.* mock inside the iframe before sidepanel.js runs.
+      const store = {
+        settings: {
+          apiBaseUrl: 'https://api.openai.com/v1',
+          apiKey: '',
+          model: 'gpt-4.1-mini',
+          uiLang: 'en',
+          answerLang: '',
+          deepReadCount: 3,
+          maxSources: 12,
+        },
+        history: [
+          {
+            q: 'Where can I find the best soup dumplings in Shanghai?',
+            understood: 'Looking for top-rated xiaolongbao (soup dumpling) spots in Shanghai.',
+            keywords: ['上海 小笼包 推荐', '上海 小笼包 避雷', '上海 本地人 小笼包'],
+            answer:
+              'Locals on RedNote consistently recommend three spots:\n\n- **Jia Jia Tang Bao (佳家汤包)** near People’s Square — thin skin, rich broth, go before 11am to avoid queues [1].\n- **Lai Lai Xiao Long (莱莱小笼)** — famous for crab-roe soup dumplings (蟹粉小笼) [2].\n- Avoid tourist stalls directly inside Yu Garden (豫园), which many commenters call overpriced [1][2].',
+            sources: [
+              { title: '上海本地人吃了十年的小笼包合集！附避雷', author: '沪上吃货', likes: '1.8万', url: 'https://www.xiaohongshu.com/explore/6650a1b2c3d4e5f601234567', keyword: '上海 小笼包 推荐' },
+              { title: '上海蟹粉小笼测评｜莱莱vs佳家怎么选', author: '小笼包研究员', likes: '6420', url: 'https://www.xiaohongshu.com/explore/6650a1b2c3d4e5f601234568', keyword: '上海 小笼包 避雷' },
+            ],
+            at: Date.now() - 3600_000,
+          },
+        ],
+        guideDone: [1, 2],
+      };
+
+      const mockChrome = {
+        storage: {
+          local: {
+            async get(keys) {
+              if (typeof keys === 'string') return { [keys]: store[keys] };
+              return { ...store };
+            },
+            async set(patch) {
+              Object.assign(store, patch);
+            },
+          },
+          onChanged: { addListener() {} },
+        },
+        tabs: {
+          async query() {
+            return [{ id: 1, url: 'https://www.xiaohongshu.com/explore/6650a1b2c3d4e5f601234567', active: true }];
+          },
+          async sendMessage() {
+            return {
+              ok: true,
+              data: {
+                url: 'https://www.xiaohongshu.com/explore/6650a1b2c3d4e5f601234567',
+                pageType: 'note',
+                loginRequired: false,
+                note: {
+                  title: '上海本地人吃了十年的小笼包合集！附避雷',
+                  desc: '来上海旅游一定要吃小笼包！整理了6家本地人常去的老店，避开景区网红坑…',
+                  author: '沪上吃货',
+                  likes: '1.8万',
+                  date: '2026-10-12',
+                  comments: ['佳家汤包黄河路店真的绝绝子！', '莱莱的蟹粉小笼yyds'],
+                },
+              },
+            };
+          },
+          async create({ url }) { window.open(url, '_blank'); return { id: 2 }; },
+          async update() {},
+          onActivated: { addListener() {} },
+          onUpdated: { addListener() {} },
+        },
+        permissions: { async request() { return true; } },
+      };
+
+      fetch('../src/sidepanel/sidepanel.html')
+        .then((r) => r.text())
+        .then((html) => {
+          const base = new URL('../src/sidepanel/sidepanel.html', location.href).href;
+          const patched = html.replace('<head>', `<head><base href="${base}"><script>window.chrome = window.parent.__mockChrome;<\/script>`);
+          window.__mockChrome = mockChrome;
+          document.getElementById('frame').srcdoc = patched;
+        });
+    </script>
+  </body>
+</html>

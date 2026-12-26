@@ -1,0 +1,22 @@
+name: Bug report
+description: Something doesn't work as expected.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: input
+    id: env
+    attributes:
+      label: RedBridge version, browser, model provider
+      placeholder: "0.1.0, Edge 131, OpenAI gpt-4.1-mini"
+  - type: markdown
+    attributes:
+      value: "Never paste your API key."

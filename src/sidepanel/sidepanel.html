@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RedBridge</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header class="top">
+      <img src="../../icons/icon48.png" alt="" width="28" height="28" />
+      <div>
+        <div class="brand">RedBridge</div>
+        <div class="tagline" data-i18n="app.tagline"></div>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="ask" data-i18n="tab.ask"></button>
+      <button role="tab" data-tab="page" data-i18n="tab.page"></button>
+      <button role="tab" data-tab="guide" data-i18n="tab.guide"></button>
+      <button role="tab" data-tab="settings" data-i18n="tab.settings"></button>
+    </nav>
+
+    <main>
+      <!-- ASK -->
+      <section id="tab-ask" class="tab" hidden>
+        <textarea id="q" rows="3" data-i18n-placeholder="ask.placeholder"></textarea>
+        <div class="row">
+          <button id="ask" class="primary" data-i18n="ask.button"></button>
+          <button id="stop" class="ghost" data-i18n="ask.stop" hidden></button>
+        </div>
+        <p class="hint" data-i18n="ask.hint"></p>
+        <div id="notice" class="notice" hidden></div>
+        <ol id="progress" class="progress" hidden></ol>
+
+        <div id="result" hidden>
+          <div id="understood" class="understood"></div>
+          <div class="label" data-i18n="result.keywords"></div>
+          <div id="keywords" class="chips"></div>
+          <article id="answer" class="answer"></article>
+          <div class="label" data-i18n="result.sources"></div>
+          <ol id="sources" class="sources"></ol>
+        </div>
+
+        <div id="history-wrap" hidden>
+          <div class="label row between">
+            <span data-i18n="history.title"></span>
+            <button id="history-clear" class="link" data-i18n="history.clear"></button>
+          </div>
+          <ul id="history" class="history"></ul>
+        </div>
+      </section>
+
+      <!-- THIS PAGE -->
+      <section id="tab-page" class="tab" hidden>
+        <div class="row between">
+          <span id="page-title" class="label"></span>
+          <button id="page-refresh" class="link" data-i18n="page.refresh"></button>
+        </div>
+        <div id="page-body"></div>
+      </section>
+
+      <!-- GUIDE -->
+      <section id="tab-guide" class="tab" hidden>
+        <p class="hint" data-i18n="guide.intro"></p>
+        <ol id="guide-steps" class="steps"></ol>
+        <button id="guide-reset" class="link" data-i18n="guide.reset"></button>
+        <h3 data-i18n="guide.phrasebook"></h3>
+        <table class="phrases"><tbody id="phrases"></tbody></table>
+      </section>
+
+      <!-- SETTINGS -->
+      <section id="tab-settings" class="tab" hidden>
+        <form id="settings-form" autocomplete="off">
+          <label><span data-i18n="settings.provider"></span>
+            <select id="s-preset"></select>
+          </label>
+          <label><span data-i18n="settings.baseUrl"></span>
+            <input id="s-base" type="url" required />
+          </label>
+          <label><span data-i18n="settings.apiKey"></span>
+            <input id="s-key" type="password" placeholder="sk-…" />
+            <small data-i18n="settings.apiKeyHint"></small>
+          </label>
+          <label><span data-i18n="settings.model"></span>
+            <input id="s-model" type="text" required list="model-list" />
+            <datalist id="model-list"></datalist>
+          </label>
+          <label><span data-i18n="settings.uiLang"></span>
+            <select id="s-ui"></select>
+          </label>
+          <label><span data-i18n="settings.answerLang"></span>
+            <select id="s-answer"></select>
+          </label>
+          <label><span data-i18n="settings.deepRead"></span>
+            <input id="s-deep" type="number" min="0" max="8" step="1" />
+            <small data-i18n="settings.deepReadHint"></small>
+          </label>
+          <div class="row">
+            <button type="submit" class="primary" data-i18n="settings.save"></button>
+            <button type="button" id="s-test" class="ghost" data-i18n="settings.test"></button>
+          </div>
+          <div id="s-status" class="status"></div>
+        </form>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <span data-i18n="footer.disclaimer"></span>
+      · <a href="https://github.com/" id="repo-link" target="_blank" rel="noopener">GitHub</a>
+    </footer>
+
+    <script type="module" src="sidepanel.js"></script>
+  </body>
+</html>

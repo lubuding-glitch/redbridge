@@ -1,0 +1,14 @@
+name: Feature request / new language
+description: Suggest an idea or offer a UI translation.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like RedBridge to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Who does it help and why?

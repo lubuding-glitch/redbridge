@@ -1,0 +1,28 @@
+name: "Extraction broken (RedNote changed its page)"
+description: RedBridge can't read search results or notes anymore.
+labels: ["selectors", "bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        RedNote changes its web markup from time to time. The fix is usually a small change in `src/content/selectors.js`.
+        Please **do not** paste personal data, cookies or tokens.
+  - type: dropdown
+    id: page
+    attributes:
+      label: Which page?
+      options: ["Search results", "Note detail", "Comments", "Login detection"]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: RedBridge version and browser
+      placeholder: "0.1.0, Chrome 131"
+  - type: textarea
+    id: details
+    attributes:
+      label: What happens?
+      description: Optional — the class names you see in DevTools for the element that is no longer detected.
+    validations:
+      required: true

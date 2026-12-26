@@ -1,0 +1,4 @@
+/* The floating UI lives in a closed shadow root; this only guards the host element. */
+#redbridge-root {
+  all: initial;
+}
