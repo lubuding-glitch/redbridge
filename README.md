@@ -130,11 +130,10 @@ When RedNote changes its web markup, extraction may break. Almost always the fix
 
 - [x] v0.1 — Ask with citations, note & title translation, page Q&A, sign-up guide, 7 UI languages, BYO model
 - [x] v0.2 — Native OpenAI / Google Gemini / xAI Grok engine switcher, marketing & soft-ad account flagging ("营销号识别"), mobile browser & share-snippet optimisation
-- [ ] Follow-up questions in the same conversation
-- [ ] Image OCR + translation for text-in-image notes (vision models)
-- [ ] Glossary mode: save Chinese terms / places to a personal list to show to locals
+- [x] v0.3 — Follow-up questions in the same conversation & Show-to-Locals pocket cards for Chinese places/dishes
+- [ ] Image OCR + translation for text-in-image notes (vision models) — see [#3](https://github.com/lubuding-glitch/redbridge/issues/3)
+- [ ] More UI languages (pt, it, ru, id, vi, th…) — see [#4](https://github.com/lubuding-glitch/redbridge/issues/4)
 - [ ] Firefox (MV3) build
-- [ ] More UI languages (pt, it, ru, ar, hi, id, vi, th…)
 - [ ] Optional DOM fixture tests for selector regressions
 
 ## Responsible use

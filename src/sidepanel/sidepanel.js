@@ -3,6 +3,7 @@ import { t, UI_LANGUAGES, PHRASES, resolveUiLang, phraseMeaning } from '../i18n/
 import { loadSettings, saveSettings, answerLanguage, sanitizeSettings, DEEP_READ_MAX } from '../lib/settings.js';
 import { PROVIDERS, PREGRANTED_HOSTS, getProvider, detectProviderId, formatActiveEngine } from '../lib/providers.js';
 import { analyzeMarketing, annotateSources } from '../lib/marketing.js';
+import { extractBilingualTerms, upsertPocketCard, removePocketCard } from '../lib/pocket.js';
 import { ANSWER_LANGUAGES } from '../lib/languages.js';
 import { renderMarkdown } from '../lib/markdown.js';
 import { buildSearchUrl, classifyXhsUrl, extractXhsUrlFromText } from '../lib/url.js';
@@ -19,6 +20,7 @@ let draftKeys = {}; // tracks per-provider API keys while editing Settings
 let lang = 'en';
 let abortCtrl = null;
 let currentResult = null; // active Ask result + followUps thread
+let pocketCards = [];
 
 // ------------------------------------------------------------------ utils
 function h(tag, props = {}, children = []) {
@@ -223,6 +225,80 @@ function attachPromoFilter(summaryEl, listEl, items) {
   summaryEl.hidden = false;
 }
 
+function openTaxiCard(card) {
+  $('taxi-zh').textContent = card.zh;
+  $('taxi-label').textContent = card.label || '';
+  $('taxi-modal').hidden = false;
+}
+
+async function savePocket(card) {
+  pocketCards = upsertPocketCard(pocketCards, card);
+  await chrome.storage.local.set({ pocketCards });
+  renderPocketList();
+  if (currentResult) renderPocketSuggestions(currentResult);
+}
+
+async function deletePocket(zh) {
+  pocketCards = removePocketCard(pocketCards, zh);
+  await chrome.storage.local.set({ pocketCards });
+  renderPocketList();
+  if (currentResult) renderPocketSuggestions(currentResult);
+}
+
+function renderPocketSuggestions({ answer = '', followUps = [] } = {}) {
+  const combined = [answer, ...followUps.map((f) => f.a)].filter(Boolean).join('\n');
+  const terms = extractBilingualTerms(combined, 10);
+  const wrap = $('pocket-suggest');
+  if (!terms.length) {
+    wrap.hidden = true;
+    return;
+  }
+  const savedSet = new Set(pocketCards.map((c) => c.zh));
+  $('pocket-chips').replaceChildren(
+    ...terms.map((term) => {
+      const isSaved = savedSet.has(term.zh);
+      return h('button', {
+        type: 'button',
+        class: `chip-btn ${isSaved ? 'saved' : ''}`,
+        textContent: isSaved ? `🔍 ${term.zh}` : `+ ${term.zh}`,
+        title: term.label || term.zh,
+        onclick: async () => {
+          if (isSaved) openTaxiCard(term);
+          else await savePocket(term);
+        },
+      });
+    }),
+  );
+  wrap.hidden = false;
+}
+
+function renderPocketList() {
+  $('pocket-empty').hidden = pocketCards.length > 0;
+  $('pocket-list').replaceChildren(
+    ...pocketCards.map((c) =>
+      h('li', {}, [
+        h('div', {}, [
+          h('div', { class: 'pocket-item-zh', textContent: c.zh }),
+          c.label ? h('div', { class: 'pocket-item-label', textContent: c.label }) : null,
+        ]),
+        h('div', { class: 'pocket-actions' }, [
+          h('button', { type: 'button', class: 'ghost', textContent: `🔍 ${t(lang, 'pocket.show')}`, onclick: () => openTaxiCard(c) }),
+          h('button', { type: 'button', class: 'link', textContent: '×', onclick: () => deletePocket(c.zh) }),
+        ]),
+      ]),
+    ),
+  );
+}
+
+async function onAddPocketCard() {
+  const zh = $('pocket-zh').value.trim();
+  if (!zh) return $('pocket-zh').focus();
+  const label = $('pocket-label').value.trim();
+  $('pocket-zh').value = '';
+  $('pocket-label').value = '';
+  await savePocket({ zh, label });
+}
+
 function renderFollowUps(followUps = [], citeUrls = []) {
   $('followups').replaceChildren(
     ...followUps.map((turn) =>
@@ -260,6 +336,7 @@ async function onFollowUp() {
     currentResult.followUps = [...(currentResult.followUps || []), { q: nextQuestion, a: reply }];
     input.value = '';
     renderFollowUps(currentResult.followUps, currentResult.sources.map((s) => s.url));
+    renderPocketSuggestions(currentResult);
     await pushHistory({ ...currentResult, at: currentResult.at || Date.now() });
   } catch (e) {
     showNotice(errorMessage(e));
@@ -281,6 +358,7 @@ function renderResult({ q, understood, keywords = [], sources = [], answer, foll
   const citeUrls = annotated.map((s) => s.url);
   if (answer) $('answer').innerHTML = renderMarkdown(answer, citeUrls);
   else $('answer').replaceChildren(h('p', { textContent: t(lang, 'result.noResults') }));
+  renderPocketSuggestions(currentResult);
   renderFollowUps(followUps, citeUrls);
   $('followup-bar').hidden = !(answer && annotated.length);
   $('sources').replaceChildren(...annotated.map((s) => sourceItem(s)));
@@ -490,6 +568,7 @@ function scheduleRefresh() {
 
 // ------------------------------------------------------------------ guide
 async function renderGuide() {
+  renderPocketList();
   const { guideDone = [] } = await chrome.storage.local.get('guideDone');
   const done = new Set(guideDone);
   const steps = [1, 2, 3, 4, 5, 6, 7].map((n) => {
@@ -661,10 +740,18 @@ function rerenderAll() {
 
 async function init() {
   settings = await loadSettings();
+  const stored = await chrome.storage.local.get('pocketCards');
+  pocketCards = Array.isArray(stored.pocketCards) ? stored.pocketCards : [];
   lang = resolveUiLang(settings.uiLang, navigator.language);
   $('repo-link').href = REPO_URL;
 
   $('ai-pill').addEventListener('click', () => showTab('settings'));
+  $('pocket-add-btn').addEventListener('click', onAddPocketCard);
+  $('pocket-label').addEventListener('keydown', (e) => e.key === 'Enter' && onAddPocketCard());
+  $('taxi-close').addEventListener('click', () => ($('taxi-modal').hidden = true));
+  $('taxi-modal').addEventListener('click', (e) => {
+    if (e.target === $('taxi-modal')) $('taxi-modal').hidden = true;
+  });
   for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
   $('ask').addEventListener('click', onAsk);
   $('q').addEventListener('keydown', (e) => {

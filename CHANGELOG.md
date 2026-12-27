@@ -2,6 +2,12 @@
 
 All notable changes to RedBridge are documented in this file.
 
+## [0.3.0] - 2026-12-27
+
+### Added
+- **Instant Follow-up Q&A (`#1`, `#5`)**: Ask multi-turn follow-up questions directly under any answer in the **Ask** tab using the already-collected RedNote sources without re-scraping pages; full threads persist in local history.
+- **Show-to-Locals Pocket Cards (`#2`, `#6`)**: Automatically extracts bilingual Chinese place/dish names (`Jia Jia Tang Bao (佳家汤包)`) from answers into one-tap save chips, with a personal saved-card list and a full-screen large-character **Show to Locals** taxi/restaurant card view optimised for mobile phones.
+
 ## [0.2.0] - 2026-12-27
 
 ### Added
