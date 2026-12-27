@@ -42,6 +42,10 @@
           <div class="label" data-i18n="result.keywords"></div>
           <div id="keywords" class="chips"></div>
           <article id="answer" class="answer"></article>
+          <div id="pocket-suggest" class="pocket-suggest" hidden>
+            <div class="label" data-i18n="pocket.saveHint"></div>
+            <div id="pocket-chips" class="chips"></div>
+          </div>
           <div id="followups" class="followups"></div>
           <div id="followup-bar" class="row followup-bar" hidden>
             <input id="followup-q" type="text" data-i18n-placeholder="followup.placeholder" />
@@ -82,6 +86,16 @@
 
       <!-- GUIDE -->
       <section id="tab-guide" class="tab" hidden>
+        <div class="pocket-box">
+          <h3 class="pocket-head" data-i18n="pocket.title"></h3>
+          <p id="pocket-empty" class="hint" data-i18n="pocket.empty"></p>
+          <ul id="pocket-list" class="pocket-list"></ul>
+          <div class="row pocket-add">
+            <input id="pocket-zh" type="text" data-i18n-placeholder="pocket.zhPlaceholder" />
+            <input id="pocket-label" type="text" data-i18n-placeholder="pocket.labelPlaceholder" />
+            <button id="pocket-add-btn" type="button" class="ghost" data-i18n="pocket.add"></button>
+          </div>
+        </div>
         <p class="hint" data-i18n="guide.intro"></p>
         <ol id="guide-steps" class="steps"></ol>
         <button id="guide-reset" class="link" data-i18n="guide.reset"></button>
@@ -135,6 +149,15 @@
         </form>
       </section>
     </main>
+
+    <div id="taxi-modal" class="taxi-modal" hidden>
+      <div class="taxi-card">
+        <div class="taxi-hello">您好，我想找 / 请问：</div>
+        <div id="taxi-zh" class="taxi-zh"></div>
+        <div id="taxi-label" class="taxi-label"></div>
+        <button id="taxi-close" type="button" class="primary" data-i18n="pocket.close"></button>
+      </div>
+    </div>
 
     <footer class="foot">
       <span data-i18n="footer.disclaimer"></span>
