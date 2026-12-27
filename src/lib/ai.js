@@ -1,5 +1,6 @@
 // High-level AI operations shared by the side panel and the service worker.
 import { chat } from './llm.js';
+import { analyzeMarketing, mergeMarketing } from './marketing.js';
 import {
   buildKeywordMessages,
   parseKeywordResponse,
@@ -11,7 +12,12 @@ import {
 } from './prompts.js';
 
 function conn(settings) {
-  return { baseUrl: settings.apiBaseUrl, apiKey: settings.apiKey, model: settings.model };
+  return {
+    provider: settings.provider,
+    baseUrl: settings.apiBaseUrl,
+    apiKey: settings.apiKey,
+    model: settings.model,
+  };
 }
 
 export async function generateKeywords(settings, question, answerLang) {
@@ -25,7 +31,12 @@ export async function answerFromSources(settings, question, answerLang, sources)
 
 export async function translateNote(settings, note, targetLang) {
   const text = await chat({ ...conn(settings), messages: buildTranslateMessages(note, targetLang), json: true, temperature: 0.2 });
-  return parseTranslateResponse(text, Math.min((note.comments || []).length, 10));
+  const parsed = parseTranslateResponse(text, Math.min((note.comments || []).length, 10));
+  const heuristic = analyzeMarketing(note);
+  return {
+    ...parsed,
+    marketing: mergeMarketing(heuristic, parsed.marketing),
+  };
 }
 
 export async function translateTitles(settings, titles, targetLang) {
@@ -35,6 +46,9 @@ export async function translateTitles(settings, titles, targetLang) {
 }
 
 export async function testConnection(settings) {
-  const text = await chat({ ...conn(settings), messages: [{ role: 'user', content: 'Reply with the single word: OK' }], temperature: 0 }, { timeoutMs: 30_000 });
+  const text = await chat(
+    { ...conn(settings), messages: [{ role: 'user', content: 'Reply with the single word: OK' }], temperature: 0 },
+    { timeoutMs: 30_000 },
+  );
   return text.trim();
 }

@@ -1,5 +1,6 @@
 // Merging and ranking search-result cards from several keywords. Pure.
 import { noteIdFromUrl } from './url.js';
+import { analyzeMarketing } from './marketing.js';
 
 /** Parse RedNote like counts such as "1.2万", "3456", "10w+" into numbers. */
 export function parseCount(text) {
@@ -39,11 +40,17 @@ export function mergeCards(groups, max = 12) {
   return out;
 }
 
-/** Pick which merged cards to deep-read: the most-liked ones first. */
+/**
+ * Pick which merged cards to deep-read: prefer non-promotional notes first,
+ * then rank by like count so we spend deep-reads on genuine user experiences.
+ */
 export function pickForDeepRead(cards, n) {
   return [...cards]
-    .map((c, i) => ({ c, i, likes: parseCount(c.likes) }))
-    .sort((a, b) => b.likes - a.likes || a.i - b.i)
+    .map((c, i) => {
+      const mkt = c.marketing?.level ? c.marketing : analyzeMarketing(c);
+      return { c, i, likes: parseCount(c.likes), isLikelyAd: mkt.level === 'likely' ? 1 : 0 };
+    })
+    .sort((a, b) => a.isLikelyAd - b.isLikelyAd || b.likes - a.likes || a.i - b.i)
     .slice(0, Math.max(0, n))
     .map((x) => x.c);
 }

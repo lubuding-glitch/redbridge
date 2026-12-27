@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { parseCount, mergeCards, pickForDeepRead } from '../src/lib/sources.js';
 
 const id = (n) => n.toString(16).padStart(24, '0');
-const card = (n, likes = '') => ({ url: `https://www.xiaohongshu.com/explore/${id(n)}`, title: `t${n}`, likes });
+const card = (n, likes = '', extra = {}) => ({
+  url: `https://www.xiaohongshu.com/explore/${id(n)}`,
+  title: `t${n}`,
+  likes,
+  ...extra,
+});
 
 test('parseCount understands RedNote formats', () => {
   assert.equal(parseCount('3456'), 3456);
@@ -31,8 +36,16 @@ test('mergeCards respects max', () => {
   assert.equal(merged.length, 2);
 });
 
-test('pickForDeepRead prefers most liked, stable otherwise', () => {
-  const picked = pickForDeepRead([card(1, '10'), card(2, '1.5万'), card(3, ''), card(4, '200')], 2);
+test('pickForDeepRead prefers organic most-liked notes over likely ads', () => {
+  const picked = pickForDeepRead(
+    [
+      card(1, '5万', { sponsored: true }), // high likes, but paid ad
+      card(2, '1.5万'),
+      card(3, ''),
+      card(4, '200'),
+    ],
+    2,
+  );
   assert.deepEqual(picked.map((c) => c.title), ['t2', 't4']);
   assert.equal(pickForDeepRead([card(1)], 0).length, 0);
 });

@@ -1,5 +1,8 @@
-// Minimal client for any OpenAI-compatible Chat Completions endpoint
-// (OpenAI, Azure-compatible proxies, DeepSeek, Ollama, LM Studio, vLLM, ...).
+// Multi-engine LLM client supporting:
+//   1. OpenAI & xAI Grok (& DeepSeek, OpenRouter, Ollama, vLLM, ...) via
+//      OpenAI-compatible Chat Completions (/chat/completions)
+//   2. Google Gemini via native REST API (/models/{model}:generateContent)
+import { resolveProtocol } from './providers.js';
 
 export class LlmError extends Error {
   constructor(message, { status, code } = {}) {
@@ -10,12 +13,11 @@ export class LlmError extends Error {
   }
 }
 
-/** Normalise a base URL: strip trailing slashes and an accidental /chat/completions suffix. */
+/** Normalise a base URL: strip trailing slashes and accidental endpoint suffixes. */
 export function normalizeBaseUrl(baseUrl) {
   let u = String(baseUrl || '').trim();
   if (!u) throw new LlmError('API base URL is empty', { code: 'no_base_url' });
-  u = u.replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
-  // Validate.
+  u = u.replace(/\/+$/, '').replace(/\/chat\/completions$/, '').replace(/:generateContent$/, '');
   const parsed = new URL(u);
   if (!/^https?:$/.test(parsed.protocol)) throw new LlmError('API base URL must be http(s)', { code: 'bad_base_url' });
   return u;
@@ -32,7 +34,8 @@ export function isLocalEndpoint(baseUrl) {
 }
 
 /**
- * Build the fetch() arguments for a chat completion. Exported for testing.
+ * Build fetch() arguments for an OpenAI-compatible Chat Completions endpoint
+ * (OpenAI, xAI Grok, DeepSeek, OpenRouter, Ollama, ...).
  */
 export function buildChatRequest({ baseUrl, apiKey, model, messages, temperature = 0.3, json = false }) {
   const url = `${normalizeBaseUrl(baseUrl)}/chat/completions`;
@@ -45,7 +48,43 @@ export function buildChatRequest({ baseUrl, apiKey, model, messages, temperature
   return { url, init: { method: 'POST', headers, body: JSON.stringify(body) } };
 }
 
-/** Extract assistant text from a Chat Completions response body. */
+/**
+ * Build fetch() arguments for Google Gemini native generateContent REST API.
+ */
+export function buildGeminiRequest({ baseUrl, apiKey, model, messages = [], temperature = 0.3, json = false }) {
+  const base = normalizeBaseUrl(baseUrl);
+  const cleanModel = String(model || '').trim().replace(/^models\//, '');
+  if (!cleanModel) throw new LlmError('Model name is empty', { code: 'no_model' });
+  if (!apiKey && !isLocalEndpoint(baseUrl)) throw new LlmError('API key is missing — open Settings', { code: 'no_api_key' });
+
+  const url = `${base}/models/${encodeURIComponent(cleanModel)}:generateContent`;
+  const sysParts = [];
+  const contents = [];
+  for (const m of messages) {
+    const text = String(m?.content ?? '');
+    if (m?.role === 'system') {
+      if (text) sysParts.push({ text });
+    } else {
+      contents.push({
+        role: m?.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text }],
+      });
+    }
+  }
+  if (!contents.length) contents.push({ role: 'user', parts: [{ text: '' }] });
+
+  const generationConfig = { temperature };
+  if (json) generationConfig.responseMimeType = 'application/json';
+
+  const body = { contents, generationConfig };
+  if (sysParts.length) body.systemInstruction = { parts: sysParts };
+
+  const headers = { 'Content-Type': 'application/json' };
+  if (apiKey) headers['x-goog-api-key'] = apiKey;
+  return { url, init: { method: 'POST', headers, body: JSON.stringify(body) } };
+}
+
+/** Extract assistant text from an OpenAI-compatible Chat Completions response body. */
 export function extractContent(data) {
   const content = data?.choices?.[0]?.message?.content;
   if (typeof content === 'string') return content;
@@ -53,14 +92,35 @@ export function extractContent(data) {
   throw new LlmError('Unexpected response from model API', { code: 'bad_response' });
 }
 
+/** Extract assistant text from a Google Gemini generateContent response body. */
+export function extractGeminiContent(data) {
+  const blockReason = data?.promptFeedback?.blockReason;
+  if (blockReason) {
+    throw new LlmError(`Gemini blocked request (${blockReason})`, { code: 'blocked' });
+  }
+  const candidate = data?.candidates?.[0];
+  const parts = candidate?.content?.parts;
+  if (Array.isArray(parts)) {
+    const visibleParts = parts.filter((p) => !p?.thought && typeof p?.text === 'string');
+    if (visibleParts.length) return visibleParts.map((p) => p.text).join('');
+  }
+  if (candidate?.finishReason && candidate.finishReason !== 'STOP') {
+    throw new LlmError(`Gemini stopped without text (${candidate.finishReason})`, { code: 'blocked' });
+  }
+  throw new LlmError('Unexpected response from Gemini API', { code: 'bad_response' });
+}
+
 /**
- * Call the chat completions endpoint.
- * If `json` is requested but the server rejects response_format, retry without it.
+ * Call the configured AI engine (OpenAI, Gemini, Grok, or custom compatible server).
+ * Automatically retries without structured JSON mode if an endpoint rejects it.
  * @returns {Promise<string>} assistant message text
  */
 export async function chat(opts, { fetchImpl = fetch, timeoutMs = 90_000 } = {}) {
+  const protocol = opts.protocol || resolveProtocol(opts.provider, opts.baseUrl);
+  const isGemini = protocol === 'gemini';
+
   const attempt = async (json) => {
-    const { url, init } = buildChatRequest({ ...opts, json });
+    const { url, init } = isGemini ? buildGeminiRequest({ ...opts, json }) : buildChatRequest({ ...opts, json });
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     let res;
@@ -81,15 +141,23 @@ export async function chat(opts, { fetchImpl = fetch, timeoutMs = 90_000 } = {})
     }
     if (!res.ok) {
       const msg = data?.error?.message || data?.message || text.slice(0, 300) || res.statusText;
-      throw new LlmError(`Model API error ${res.status}: ${msg}`, { status: res.status, code: data?.error?.code });
+      throw new LlmError(`Model API error ${res.status}: ${msg}`, {
+        status: res.status,
+        code: data?.error?.code || data?.error?.status,
+      });
     }
-    return extractContent(data);
+    return isGemini ? extractGeminiContent(data) : extractContent(data);
   };
 
   try {
     return await attempt(Boolean(opts.json));
   } catch (e) {
-    if (opts.json && e instanceof LlmError && e.status === 400 && /response_format/i.test(e.message)) {
+    if (
+      opts.json &&
+      e instanceof LlmError &&
+      e.status === 400 &&
+      /response_format|responseMimeType|json_object/i.test(e.message)
+    ) {
       return attempt(false);
     }
     throw e;
