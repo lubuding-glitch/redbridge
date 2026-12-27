@@ -4,6 +4,7 @@ import {
   buildKeywordMessages,
   parseKeywordResponse,
   buildAnswerMessages,
+  buildFollowUpMessages,
   formatSources,
   buildTranslateMessages,
   parseTranslateResponse,
@@ -49,6 +50,23 @@ test('answer prompt includes question, language, marketing guidance, and injecti
   assert.match(sys.content, /untrusted/);
   assert.match(sys.content, /marketing_signals/);
   assert.match(user.content, /Question: Is it worth it\?/);
+});
+
+test('follow-up prompt preserves initial sources, prior turns, and asks the new question', () => {
+  const msgs = buildFollowUpMessages({
+    question: 'Best dumplings?',
+    answer: 'Try Jia Jia (佳家汤包) [1].',
+    followUps: [{ q: 'What time to go?', a: 'Before 11am [1].' }],
+    nextQuestion: 'Do they have crab roe?',
+    answerLang: 'en',
+    sources: [{ title: '佳家汤包测评', desc: '蟹粉小笼超鲜' }],
+  });
+  assert.equal(msgs.length, 6);
+  assert.equal(msgs[0].role, 'system');
+  assert.match(msgs[0].content, /follow-up question/);
+  assert.equal(msgs[2].role, 'assistant');
+  assert.equal(msgs[3].content, 'What time to go?');
+  assert.equal(msgs[5].content, 'Do they have crab roe?');
 });
 
 test('translate prompt/response round trip pads missing comments and parses marketing verdict', () => {

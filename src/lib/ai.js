@@ -5,6 +5,7 @@ import {
   buildKeywordMessages,
   parseKeywordResponse,
   buildAnswerMessages,
+  buildFollowUpMessages,
   buildTranslateMessages,
   parseTranslateResponse,
   buildTitlesMessages,
@@ -27,6 +28,10 @@ export async function generateKeywords(settings, question, answerLang) {
 
 export async function answerFromSources(settings, question, answerLang, sources) {
   return chat({ ...conn(settings), messages: buildAnswerMessages(question, answerLang, sources), temperature: 0.3 });
+}
+
+export async function askFollowUp(settings, params) {
+  return chat({ ...conn(settings), messages: buildFollowUpMessages(params), temperature: 0.3 });
 }
 
 export async function translateNote(settings, note, targetLang) {
