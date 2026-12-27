@@ -42,13 +42,12 @@ RedBridge closes that gap:
 ## Features
 
 - 💬 **Ask** — natural-language questions in any language; cited answers in 18 languages.
-- 🌐 **Translate** — floating button on note pages + side-panel translation of notes and search-result titles.
-- ❓ **Ask about this page** — question-answering over the note or search results you are looking at.
-- 🧭 **Sign-up guide** — interactive checklist and phrasebook; progress is saved.
-- 🔌 **Bring your own model** — OpenAI by default; works with any OpenAI-compatible API (DeepSeek, OpenRouter, Ollama, LM Studio, vLLM…). Use a local model for full privacy.
-- 🌍 **UI in 7 languages** — English, 日本語, 한국어, Español, Français, Deutsch, 简体中文 (PRs for more welcome).
-- 🔒 **Privacy first** — no server, no analytics. Your API key stays in `chrome.storage.local`. See [PRIVACY.md](PRIVACY.md).
-- 🐢 **Respectful by design** — uses only *your own* logged-in tab, one page at a time, with human-like pauses. No private APIs, no request signing, no CAPTCHA solving, no mass scraping.
+- ⚡ **OpenAI, Google Gemini & xAI Grok built in** — pick the concrete AI engine working behind the scenes (**OpenAI** `gpt-4.1-mini`, **Google Gemini** native `gemini-2.5-flash`, or **xAI Grok** `grok-3-mini`), with per-provider saved API keys and full compatibility with DeepSeek, OpenRouter, Ollama, LM Studio, vLLM…
+- 📢 **Marketing & soft-ad detector ("营销号 / 软广 / 引流帖")** — flags sponsored posts, DM/WeChat lead-gen funnels (`私信我`, `扣1`, `加V`), and commercial agency/shop accounts directly on RedNote cards, in translated notes, and in answer sources (with a one-click *Hide promo* filter).
+- 📱 **Mobile-ready** — works on mobile Chromium extension browsers (Kiwi, Lemur, Edge Mobile, Mises) with automatic full-tab fallback, `m.xiaohongshu.com` support, bottom-sheet translation drawer, 44px touch targets, and a paste box for copied RedNote app share snippets (`xiaohongshu.com` / `xhslink.com`).
+- 🌐 **Translate & Ask about this page** — floating button on note pages + side-panel translation of notes, search-result titles, and follow-up page Q&A.
+- 🧭 **Sign-up guide** — interactive checklist and phrasebook in 7 UI languages (English, 日本語, 한국어, Español, Français, Deutsch, 简体中文).
+- 🔒 **Privacy first & respectful by design** — no server, no analytics; your API keys stay in `chrome.storage.local` ([PRIVACY.md](PRIVACY.md)). Uses only *your own* logged-in tab, one page at a time, with human-like pauses.
 
 ## Quick start
 
@@ -61,13 +60,15 @@ RedBridge closes that gap:
 5. Click the RedBridge toolbar icon to open the side panel → **Settings** → paste an API key (e.g. from [platform.openai.com](https://platform.openai.com/api-keys)) → **Test connection** → **Save**.
 6. Go to **Ask** and try: *"What do locals say about the Great Wall at Mutianyu vs Badaling?"*
 
-### Using other models
+### Supported AI engines
 
-| Provider | API base URL | Example model |
+| Provider | Protocol / Base URL | Default / Example model |
 | --- | --- | --- |
-| OpenAI (default) | `https://api.openai.com/v1` | `gpt-4.1-mini` |
+| **OpenAI** (built-in) | `https://api.openai.com/v1` | `gpt-4.1-mini`, `gpt-4.1`, `gpt-4o-mini` |
+| **Google Gemini** (built-in, native REST) | `https://generativelanguage.googleapis.com/v1beta` | `gemini-2.5-flash`, `gemini-2.5-pro` |
+| **xAI Grok** (built-in) | `https://api.x.ai/v1` | `grok-3-mini`, `grok-3` |
 | DeepSeek | `https://api.deepseek.com/v1` | `deepseek-chat` |
-| OpenRouter | `https://openrouter.ai/api/v1` | `openai/gpt-4.1-mini` |
+| OpenRouter | `https://openrouter.ai/api/v1` | `openai/gpt-4.1-mini`, `google/gemini-2.5-flash` |
 | Ollama (local) | `http://localhost:11434/v1` | `qwen2.5:7b` |
 
 For Ollama, allow the extension origin: `OLLAMA_ORIGINS="chrome-extension://*" ollama serve`. Qwen models are particularly good at Chinese.
@@ -128,6 +129,7 @@ When RedNote changes its web markup, extraction may break. Almost always the fix
 ## Roadmap
 
 - [x] v0.1 — Ask with citations, note & title translation, page Q&A, sign-up guide, 7 UI languages, BYO model
+- [x] v0.2 — Native OpenAI / Google Gemini / xAI Grok engine switcher, marketing & soft-ad account flagging ("营销号识别"), mobile browser & share-snippet optimisation
 - [ ] Follow-up questions in the same conversation
 - [ ] Image OCR + translation for text-in-image notes (vision models)
 - [ ] Glossary mode: save Chinese terms / places to a personal list to show to locals

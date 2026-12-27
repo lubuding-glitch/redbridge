@@ -35,13 +35,12 @@ RedBridge 专门解决这几个问题：
 ## 核心功能
 
 - 💬 **多语言提问（Ask）**：任意语言提问，支持 18 种语言输出带引用的回答。
-- 🌐 **当前页翻译（This page）**：笔记页悬浮翻译按钮 + 侧边栏翻译笔记与搜索结果标题。
-- ❓ **针对当前页问答**：围绕正在看的笔记或搜索结果继续追问。
-- 🧭 **交互式注册指南（Sign-up guide）**：勾选进度自动保存，附常用按钮词典。
-- 🔌 **自带模型（BYO Model）**：默认 OpenAI API，兼容任意 OpenAI 格式接口（DeepSeek、OpenRouter、本地 Ollama / LM Studio / vLLM 等）。
-- 🌍 **7 种界面语言**：English、日本語、한국어、Español、Français、Deutsch、简体中文。
-- 🔒 **隐私优先**：无后端服务器、无埋点统计，API Key 仅保存在本机 `chrome.storage.local`（详见 [PRIVACY.md](PRIVACY.md)）。
-- 🐢 **克制与合规设计**：只读取用户自己已登录的浏览器标签页，单页串行、模拟人工停顿；不调用私有接口、不伪造签名、不绕过验证码、不批量采集。
+- ⚡ **原生接入 OpenAI / Google Gemini / xAI Grok**：顶部实时显示当前干活的 AI 引擎，设置页一键切换 **OpenAI**（`gpt-4.1-mini`）、**Google Gemini 原生接口**（`gemini-2.5-flash`）与 **xAI Grok**（`grok-3-mini`），分别独立记忆 API Key，同时兼容 DeepSeek、OpenRouter、本地 Ollama 等。
+- 📢 **营销号 / 软广 / 引流帖自动标记**：规则引擎 + AI 语义双重识别商业合作、私信/扣1/加微引流、定制游/商家机构号与带货话术；在小红书网页卡片、翻译浮层与回答来源中直接打标，并支持一键过滤营销号，深读阶段自动优先阅读真实个人笔记。
+- 📱 **手机移动端深度优化**：兼容 Kiwi / Lemur / Edge Mobile / Mises 等支持扩展的手机浏览器（无 `sidePanel` 时自动回退为全屏移动页并智能关联后台 `xiaohongshu.com` / `m.xiaohongshu.com` 标签页），底部抽屉式翻译面板、防自动缩放输入框、44px 触控热区，并支持直接粘贴小红书 App 分享口令（`xiaohongshu.com` / `xhslink.com`）一键打开翻译。
+- 🌐 **当前页翻译 & 问答（This page）**：笔记页悬浮翻译按钮 + 侧边栏翻译笔记与搜索结果标题，并支持追问。
+- 🧭 **交互式注册指南（Sign-up guide）**：7 种界面语言（English、日本語、한국어、Español、Français、Deutsch、简体中文）+ 常用中文按钮词典。
+- 🔒 **隐私优先 & 克制设计**：无后端服务器、无埋点统计，API Key 仅保存在本机 `chrome.storage.local`（详见 [PRIVACY.md](PRIVACY.md)）；只读取用户自己已登录的标签页，模拟人工停顿。
 
 ## 快速开始
 

@@ -28,10 +28,10 @@ RedBridge does **not** send your RedNote cookies, account details or browsing hi
 
 ## Permissions
 
-- `https://www.xiaohongshu.com/*` — read the pages you browse there and open search/note pages in your tab when you ask a question.
-- `https://api.openai.com/*` — call the default model API.
-- Optional host permission for a custom API endpoint — requested only when you save a non-OpenAI base URL.
-- `storage`, `sidePanel`, `tabs`, `scripting` — save settings, show the side panel, find/open your RedNote tab, and (re)inject the content script.
+- `https://www.xiaohongshu.com/*` and `https://m.xiaohongshu.com/*` — read the desktop or mobile pages you browse there and open search/note pages in your tab when you ask a question.
+- `https://api.openai.com/*`, `https://generativelanguage.googleapis.com/*`, and `https://api.x.ai/*` — call your chosen AI engine (OpenAI, Google Gemini, or xAI Grok).
+- Optional host permission for a custom API endpoint — requested only when you save another provider URL (e.g. DeepSeek, OpenRouter, or local Ollama).
+- `storage`, `sidePanel`, `tabs`, `scripting` — save settings locally, show the side panel (or mobile tab), find/open your RedNote tab, and (re)inject the content script.
 
 ## Contact
 

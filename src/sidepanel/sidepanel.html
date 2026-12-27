@@ -2,17 +2,20 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>RedBridge</title>
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
     <header class="top">
-      <img src="../../icons/icon48.png" alt="" width="28" height="28" />
-      <div>
-        <div class="brand">RedBridge</div>
-        <div class="tagline" data-i18n="app.tagline"></div>
+      <div class="brand-wrap">
+        <img src="../../icons/icon48.png" alt="" width="28" height="28" />
+        <div>
+          <div class="brand">RedBridge</div>
+          <div class="tagline" data-i18n="app.tagline"></div>
+        </div>
       </div>
+      <button id="ai-pill" class="ai-pill" type="button"></button>
     </header>
 
     <nav class="tabs" role="tablist">
@@ -26,7 +29,7 @@
       <!-- ASK -->
       <section id="tab-ask" class="tab" hidden>
         <textarea id="q" rows="3" data-i18n-placeholder="ask.placeholder"></textarea>
-        <div class="row">
+        <div class="row action-row">
           <button id="ask" class="primary" data-i18n="ask.button"></button>
           <button id="stop" class="ghost" data-i18n="ask.stop" hidden></button>
         </div>
@@ -39,7 +42,10 @@
           <div class="label" data-i18n="result.keywords"></div>
           <div id="keywords" class="chips"></div>
           <article id="answer" class="answer"></article>
-          <div class="label" data-i18n="result.sources"></div>
+          <div class="row between sources-head">
+            <div class="label" data-i18n="result.sources"></div>
+            <div id="mkt-summary" class="mkt-summary" hidden></div>
+          </div>
           <ol id="sources" class="sources"></ol>
         </div>
 
@@ -54,6 +60,14 @@
 
       <!-- THIS PAGE -->
       <section id="tab-page" class="tab" hidden>
+        <div class="paste-box">
+          <div class="paste-label" data-i18n="page.pasteLabel"></div>
+          <div class="row">
+            <input id="paste-input" type="text" data-i18n-placeholder="page.pastePlaceholder" />
+            <button id="paste-open" type="button" class="ghost" data-i18n="page.pasteOpen"></button>
+          </div>
+          <div id="paste-err" class="err small-err" hidden></div>
+        </div>
         <div class="row between">
           <span id="page-title" class="label"></span>
           <button id="page-refresh" class="link" data-i18n="page.refresh"></button>
@@ -73,6 +87,10 @@
       <!-- SETTINGS -->
       <section id="tab-settings" class="tab" hidden>
         <form id="settings-form" autocomplete="off">
+          <div class="field">
+            <span class="field-title" data-i18n="settings.engineTitle"></span>
+            <div id="engine-cards" class="engine-cards"></div>
+          </div>
           <label><span data-i18n="settings.provider"></span>
             <select id="s-preset"></select>
           </label>
@@ -87,6 +105,13 @@
             <input id="s-model" type="text" required list="model-list" />
             <datalist id="model-list"></datalist>
           </label>
+          <label class="check-field">
+            <div class="check-row">
+              <input id="s-marketing" type="checkbox" />
+              <span data-i18n="settings.flagMarketing"></span>
+            </div>
+            <small data-i18n="settings.flagMarketingHint"></small>
+          </label>
           <label><span data-i18n="settings.uiLang"></span>
             <select id="s-ui"></select>
           </label>
@@ -97,7 +122,7 @@
             <input id="s-deep" type="number" min="0" max="8" step="1" />
             <small data-i18n="settings.deepReadHint"></small>
           </label>
-          <div class="row">
+          <div class="row action-row">
             <button type="submit" class="primary" data-i18n="settings.save"></button>
             <button type="button" id="s-test" class="ghost" data-i18n="settings.test"></button>
           </div>

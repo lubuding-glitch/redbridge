@@ -32,15 +32,17 @@ RedBridge is a zero-dependency, no-build Chrome Manifest V3 extension written in
 
 ### `src/lib/` — Pure, testable core
 No `chrome.*` calls except `loadSettings` / `saveSettings` in `settings.js`.
-- `url.js` — URL classification (`note` / `search` / `other`), note ID parsing, `xsec_token`-preserving `/explore/<id>` conversion, and search URL construction.
-- `llm.js` — Minimal OpenAI-compatible Chat Completions client. Supports `response_format: { type: 'json_object' }` with automatic fallback retry when a compatible server rejects it, plus timeout handling and local-endpoint detection (no API key required for `localhost` / `127.0.0.1`).
+- `providers.js` — Built-in AI engine definitions (**OpenAI**, **Google Gemini**, **xAI Grok**, plus DeepSeek, OpenRouter, local Ollama), wire-protocol resolution (`openai` vs native `gemini`), and pre-granted host checks.
+- `llm.js` — Multi-protocol LLM client supporting both OpenAI-compatible Chat Completions (`/chat/completions` for OpenAI, Grok, DeepSeek, Ollama…) and Google Gemini native REST (`/models/{model}:generateContent` with `x-goog-api-key`, `systemInstruction`, `responseMimeType: 'application/json'`, and Gemini 2.5 `thought` part filtering).
+- `marketing.js` — Hybrid heuristic + AI-merged marketing & soft-ad detector (`analyzeMarketing`, `mergeMarketing`, `annotateSources`) catching sponsored tags, DM/WeChat lead-gen funnels ("引流帖"), commercial agency/shop accounts, and promo pitches.
+- `url.js` — Desktop & mobile (`m.xiaohongshu.com`) URL classification, note ID parsing, `xsec_token`-preserving `/explore/<id>` conversion, search URL construction, and `extractXhsUrlFromText()` for copied mobile app share snippets (`xiaohongshu.com` & `xhslink.com`).
 - `json.js` — `parseJsonLoose()` extracts valid JSON from raw strings, fenced ` ```json ` blocks, or prose-wrapped responses.
 - `prompts.js` — Prompt builders and response parsers for:
   1. Question → Simplified Chinese Xiaohongshu search queries
-  2. Numbered `<source>` blocks → cited Markdown answer
-  3. Single note + top comments → translated note + summary + slang explanations
+  2. Numbered `<source>` blocks (with `marketing_signals` annotations) → cited Markdown answer
+  3. Single note + top comments → translated note + summary + slang explanations + semantic `marketing` verdict
   4. Batch search-card titles → translated titles
-- `sources.js` — Like-count parsing (`1.2万`, `10w+`, `2k`), round-robin deduplicated merging across keywords, and top-N selection for deep reading.
+- `sources.js` — Like-count parsing (`1.2万`, `10w+`, `2k`), round-robin deduplicated merging across keywords, and organic-first top-N selection for deep reading.
 - `markdown.js` — Small allowlist Markdown renderer that escapes all HTML first, allows only `http(s)` links, and turns `[1]` into clickable source citations.
 - `languages.js` — Supported answer languages (18).
 - `settings.js` — Schema defaults, sanitisation, and `chrome.storage.local` persistence.

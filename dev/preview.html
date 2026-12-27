@@ -7,22 +7,43 @@
     <style>
       body { margin: 0; background: #141416; color: #ddd; font: 13px/1.5 system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; padding: 20px; box-sizing: border-box; }
       .wrap { display: flex; flex-direction: column; gap: 10px; align-items: center; }
-      .bar { font-size: 12px; color: #aaa; }
-      iframe { width: 400px; height: 740px; border: 1px solid #333; border-radius: 16px; background: #fff; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+      .bar { font-size: 12px; color: #aaa; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+      .bar button { background: #26262b; color: #eee; border: 1px solid #3c3c44; border-radius: 999px; padding: 4px 12px; cursor: pointer; font: inherit; }
+      .bar button.active { border-color: #ff2442; color: #ff2442; }
+      iframe { width: 410px; height: 760px; border: 1px solid #333; border-radius: 18px; background: #fff; box-shadow: 0 20px 60px rgba(0,0,0,.5); transition: width .2s ease; }
+      iframe.mobile { width: 360px; height: 740px; border-radius: 28px; border-width: 6px; }
     </style>
   </head>
   <body>
     <div class="wrap">
-      <div class="bar">Dev preview — mocks <code>chrome.storage.local</code> &amp; <code>chrome.tabs</code> with sample data (no real network calls).</div>
+      <div class="bar">
+        <span>Dev preview — mocks <code>chrome.*</code> with sample data &amp; marketing flags.</span>
+        <button id="v-desktop" class="active" type="button">Side panel (410px)</button>
+        <button id="v-mobile" type="button">Mobile phone (360px)</button>
+      </div>
       <iframe id="frame" title="RedBridge Side Panel Preview"></iframe>
     </div>
     <script>
-      // Provide a lightweight chrome.* mock inside the iframe before sidepanel.js runs.
+      const frame = document.getElementById('frame');
+      document.getElementById('v-desktop').onclick = (e) => {
+        frame.classList.remove('mobile');
+        e.target.classList.add('active');
+        document.getElementById('v-mobile').classList.remove('active');
+      };
+      document.getElementById('v-mobile').onclick = (e) => {
+        frame.classList.add('mobile');
+        e.target.classList.add('active');
+        document.getElementById('v-desktop').classList.remove('active');
+      };
+
       const store = {
         settings: {
+          provider: 'openai',
           apiBaseUrl: 'https://api.openai.com/v1',
-          apiKey: '',
+          apiKey: 'sk-demo-preview',
+          apiKeys: { openai: 'sk-demo-preview' },
           model: 'gpt-4.1-mini',
+          flagMarketing: true,
           uiLang: 'en',
           answerLang: '',
           deepReadCount: 3,
@@ -34,10 +55,11 @@
             understood: 'Looking for top-rated xiaolongbao (soup dumpling) spots in Shanghai.',
             keywords: ['上海 小笼包 推荐', '上海 小笼包 避雷', '上海 本地人 小笼包'],
             answer:
-              'Locals on RedNote consistently recommend three spots:\n\n- **Jia Jia Tang Bao (佳家汤包)** near People’s Square — thin skin, rich broth, go before 11am to avoid queues [1].\n- **Lai Lai Xiao Long (莱莱小笼)** — famous for crab-roe soup dumplings (蟹粉小笼) [2].\n- Avoid tourist stalls directly inside Yu Garden (豫园), which many commenters call overpriced [1][2].',
+              'Locals on RedNote consistently recommend two authentic spots:\n\n- **Jia Jia Tang Bao (佳家汤包)** near People’s Square — thin skin, rich broth, go before 11am to avoid queues [1].\n- **Lai Lai Xiao Long (莱莱小笼)** — famous for crab-roe soup dumplings (蟹粉小笼) [2].\n- *Heads-up*: [3] appears to be a commercial tour-agency lead-gen post asking readers to DM for bookings.',
             sources: [
               { title: '上海本地人吃了十年的小笼包合集！附避雷', author: '沪上吃货', likes: '1.8万', url: 'https://www.xiaohongshu.com/explore/6650a1b2c3d4e5f601234567', keyword: '上海 小笼包 推荐' },
               { title: '上海蟹粉小笼测评｜莱莱vs佳家怎么选', author: '小笼包研究员', likes: '6420', url: 'https://www.xiaohongshu.com/explore/6650a1b2c3d4e5f601234568', keyword: '上海 小笼包 避雷' },
+              { title: '上海三天两夜美食攻略！评论区扣666私信我发你完整路线', author: '上海定制游管家', likes: '920', url: 'https://www.xiaohongshu.com/explore/6650a1b2c3d4e5f601234569', keyword: '上海 本地人 小笼包' },
             ],
             at: Date.now() - 3600_000,
           },
@@ -94,7 +116,7 @@
           const base = new URL('../src/sidepanel/sidepanel.html', location.href).href;
           const patched = html.replace('<head>', `<head><base href="${base}"><script>window.chrome = window.parent.__mockChrome;<\/script>`);
           window.__mockChrome = mockChrome;
-          document.getElementById('frame').srcdoc = patched;
+          frame.srcdoc = patched;
         });
     </script>
   </body>

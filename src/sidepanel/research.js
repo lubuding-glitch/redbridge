@@ -4,6 +4,7 @@
 // Deliberately human-paced: one tab, sequential page loads, random pauses.
 import { buildSearchUrl, toExploreUrl } from '../lib/url.js';
 import { mergeCards, pickForDeepRead } from '../lib/sources.js';
+import { analyzeMarketing } from '../lib/marketing.js';
 import { generateKeywords, answerFromSources } from '../lib/ai.js';
 
 export class ResearchError extends Error {
@@ -132,7 +133,11 @@ export async function research(question, settings, lang, onProgress = () => {}, 
     throw new ResearchError('Login required', 'login');
   }
 
-  const sources = mergeCards(groups, settings.maxSources).map((c) => ({ ...c, url: toExploreUrl(c.url) || c.url }));
+  const sources = mergeCards(groups, settings.maxSources).map((c) => {
+    const item = { ...c, url: toExploreUrl(c.url) || c.url };
+    item.marketing = analyzeMarketing(item);
+    return item;
+  });
   if (!sources.length) return { understood, keywords, sources: [], answer: null };
 
   const toRead = pickForDeepRead(sources, settings.deepReadCount);
@@ -153,9 +158,13 @@ export async function research(question, settings, lang, onProgress = () => {}, 
       card.title = card.title || n.title;
       card.desc = n.desc;
       card.comments = n.comments;
+      card.tags = n.tags;
       card.date = n.date;
       card.author = card.author || n.author;
       card.likes = card.likes || n.likes;
+      card.sponsored = Boolean(card.sponsored || n.sponsored);
+      // Re-score marketing signals now that we have full body, tags & comments
+      card.marketing = analyzeMarketing(card);
     }
   }
 

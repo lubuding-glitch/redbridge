@@ -1,9 +1,11 @@
-// RedBridge side panel UI (also used as the options page / first-run page).
+// RedBridge side panel & mobile full-tab UI.
 import { t, UI_LANGUAGES, PHRASES, resolveUiLang, phraseMeaning } from '../i18n/strings.js';
 import { loadSettings, saveSettings, answerLanguage, sanitizeSettings, DEEP_READ_MAX } from '../lib/settings.js';
+import { PROVIDERS, PREGRANTED_HOSTS, getProvider, detectProviderId, formatActiveEngine } from '../lib/providers.js';
+import { analyzeMarketing, annotateSources } from '../lib/marketing.js';
 import { ANSWER_LANGUAGES } from '../lib/languages.js';
 import { renderMarkdown } from '../lib/markdown.js';
-import { buildSearchUrl, classifyXhsUrl } from '../lib/url.js';
+import { buildSearchUrl, classifyXhsUrl, extractXhsUrlFromText } from '../lib/url.js';
 import { isLocalEndpoint, LlmError } from '../lib/llm.js';
 import { translateNote, translateTitles, answerFromSources, testConnection } from '../lib/ai.js';
 import { research, ResearchError, extractFromTab, getWorkTabId } from './research.js';
@@ -11,15 +13,9 @@ import { research, ResearchError, extractFromTab, getWorkTabId } from './researc
 const REPO_URL = 'https://github.com/lubuding-glitch/redbridge';
 const HISTORY_MAX = 20;
 
-const PRESETS = [
-  { id: 'openai', name: 'OpenAI', base: 'https://api.openai.com/v1', models: ['gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini', 'gpt-4o'] },
-  { id: 'deepseek', name: 'DeepSeek', base: 'https://api.deepseek.com/v1', models: ['deepseek-chat'] },
-  { id: 'openrouter', name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', models: ['openai/gpt-4.1-mini', 'qwen/qwen-2.5-72b-instruct'] },
-  { id: 'ollama', name: 'Ollama (local)', base: 'http://localhost:11434/v1', models: ['qwen2.5:7b', 'llama3.1:8b'] },
-];
-
 const $ = (id) => document.getElementById(id);
 let settings;
+let draftKeys = {}; // tracks per-provider API keys while editing Settings
 let lang = 'en';
 let abortCtrl = null;
 
@@ -56,6 +52,49 @@ function showNotice(text, action) {
 
 const answerLang = () => answerLanguage(settings, navigator.language);
 
+function hasUsableAi(s = settings) {
+  return Boolean(s?.apiKey || isLocalEndpoint(s?.apiBaseUrl));
+}
+
+function updateAiPill() {
+  const pill = $('ai-pill');
+  if (!pill) return;
+  if (hasUsableAi()) {
+    const label = formatActiveEngine(settings);
+    pill.textContent = `⚡ ${label}`;
+    pill.title = label;
+    pill.className = 'ai-pill';
+  } else {
+    pill.textContent = `⚠️ ${t(lang, 'ai.setKey')}`;
+    pill.title = t(lang, 'err.noKey');
+    pill.className = 'ai-pill unconfigured';
+  }
+}
+
+// ------------------------------------------------ marketing UI helpers
+function formatMarketingReasons(mkt) {
+  if (!mkt || mkt.level === 'none') return '';
+  const codeLabels = (mkt.codes || []).map((c) => t(lang, `marketing.reason.${c}`)).filter(Boolean);
+  return [mkt.aiReason, codeLabels.join(' · ')].filter(Boolean).join(' — ');
+}
+
+function marketingBadge(mkt) {
+  if (!settings?.flagMarketing || !mkt || mkt.level === 'none') return null;
+  const text = mkt.level === 'likely' ? `📢 ${t(lang, 'marketing.likely')}` : `⚠️ ${t(lang, 'marketing.possible')}`;
+  const why = formatMarketingReasons(mkt);
+  return h('span', { class: `mkt-badge ${mkt.level}`, textContent: text, title: why || text });
+}
+
+function marketingBanner(mkt) {
+  if (!settings?.flagMarketing || !mkt || mkt.level === 'none') return null;
+  const title = mkt.level === 'likely' ? `📢 ${t(lang, 'marketing.likely')}` : `⚠️ ${t(lang, 'marketing.possible')}`;
+  const why = formatMarketingReasons(mkt);
+  return h('div', { class: `mkt-banner ${mkt.level}` }, [
+    h('strong', { textContent: title }),
+    why ? h('span', { textContent: why }) : null,
+  ]);
+}
+
 // ------------------------------------------------------------------- tabs
 function showTab(name) {
   if (!['ask', 'page', 'guide', 'settings'].includes(name)) name = 'ask';
@@ -91,8 +130,9 @@ async function onAsk() {
   const q = $('q').value.trim();
   if (!q) return $('q').focus();
   settings = await loadSettings();
+  updateAiPill();
   $('notice').hidden = true;
-  if (!settings.apiKey && !isLocalEndpoint(settings.apiBaseUrl)) {
+  if (!hasUsableAi()) {
     showNotice(t(lang, 'err.noKey'), { label: t(lang, 'tab.settings'), onClick: () => showTab('settings') });
     return;
   }
@@ -138,23 +178,60 @@ async function onAsk() {
 }
 
 function sourceItem(s, translated) {
+  const mkt = s.marketing?.level ? s.marketing : analyzeMarketing(s);
+  const isFlagged = settings?.flagMarketing && mkt.level !== 'none';
   const meta = [s.author, s.likes ? `♥ ${s.likes}` : '', s.keyword ? `#${s.keyword}` : ''].filter(Boolean).join(' · ');
-  return h('li', {}, [
+  const why = isFlagged ? formatMarketingReasons(mkt) : '';
+  return h('li', { class: isFlagged ? 'is-promo' : '', dataset: { promo: isFlagged ? '1' : '0' } }, [
     h('a', { href: s.url, target: '_blank', rel: 'noopener', textContent: s.title || '(untitled)' }),
+    marketingBadge(mkt),
     translated ? h('span', { class: 'tr', textContent: translated }) : null,
+    why ? h('div', { class: `mkt-why ${mkt.level}`, textContent: why }) : null,
     meta ? h('div', { class: 'meta', textContent: meta }) : null,
   ]);
 }
 
+function attachPromoFilter(summaryEl, listEl, items) {
+  if (!settings?.flagMarketing) {
+    summaryEl.hidden = true;
+    return;
+  }
+  const flagged = items.filter((s) => (s.marketing?.level ? s.marketing.level : analyzeMarketing(s).level) !== 'none').length;
+  if (!flagged) {
+    summaryEl.hidden = true;
+    return;
+  }
+  let hiddenPromo = false;
+  const toggleBtn = h('button', {
+    type: 'button',
+    class: 'link',
+    textContent: t(lang, 'marketing.hide'),
+    onclick: () => {
+      hiddenPromo = !hiddenPromo;
+      toggleBtn.textContent = t(lang, hiddenPromo ? 'marketing.showAll' : 'marketing.hide');
+      for (const li of listEl.children) {
+        if (li.classList.contains('is-promo')) li.hidden = hiddenPromo;
+      }
+    },
+  });
+  summaryEl.replaceChildren(
+    h('span', { textContent: `⚠️ ${t(lang, 'marketing.flaggedCount', { n: flagged, total: items.length })}` }),
+    toggleBtn,
+  );
+  summaryEl.hidden = false;
+}
+
 function renderResult({ q, understood, keywords = [], sources = [], answer }) {
+  const annotated = annotateSources(sources);
   if (q) $('q').value = q;
   $('understood').textContent = understood ? `${t(lang, 'result.understood')}: ${understood}` : '';
   $('keywords').replaceChildren(
     ...keywords.map((kw) => h('a', { href: buildSearchUrl(kw), target: '_blank', rel: 'noopener', textContent: kw })),
   );
-  if (answer) $('answer').innerHTML = renderMarkdown(answer, sources.map((s) => s.url));
+  if (answer) $('answer').innerHTML = renderMarkdown(answer, annotated.map((s) => s.url));
   else $('answer').replaceChildren(h('p', { textContent: t(lang, 'result.noResults') }));
-  $('sources').replaceChildren(...sources.map((s) => sourceItem(s)));
+  $('sources').replaceChildren(...annotated.map((s) => sourceItem(s)));
+  attachPromoFilter($('mkt-summary'), $('sources'), annotated);
   $('result').hidden = false;
 }
 
@@ -167,7 +244,14 @@ async function getHistory() {
 async function pushHistory(entry) {
   const slim = {
     ...entry,
-    sources: (entry.sources || []).map(({ title, author, likes, url, keyword }) => ({ title, author, likes, url, keyword })),
+    sources: (entry.sources || []).map(({ title, author, likes, url, keyword, marketing }) => ({
+      title,
+      author,
+      likes,
+      url,
+      keyword,
+      marketing,
+    })),
   };
   const list = [slim, ...(await getHistory()).filter((x) => x.q !== entry.q)].slice(0, HISTORY_MAX);
   await chrome.storage.local.set({ history: list });
@@ -176,10 +260,52 @@ async function pushHistory(entry) {
 
 function renderHistory(list) {
   $('history-wrap').hidden = !list.length;
-  $('history').replaceChildren(...list.map((e) => h('li', { textContent: e.q, title: new Date(e.at).toLocaleString(), onclick: () => renderResult(e) })));
+  $('history').replaceChildren(
+    ...list.map((e) => h('li', { textContent: e.q, title: new Date(e.at).toLocaleString(), onclick: () => renderResult(e) })),
+  );
 }
 
 // --------------------------------------------------------------- this page
+/**
+ * Find the target Xiaohongshu tab. On desktop sidepanel, that's the active tab;
+ * on mobile browsers where RedBridge itself is open as a full tab, fall back to
+ * the most recently active xiaohongshu.com tab.
+ */
+async function findTargetXhsTab() {
+  const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (active?.url && classifyXhsUrl(active.url)) return active;
+  if (active?.url && active.url.startsWith('chrome-extension://')) {
+    const allTabs = await chrome.tabs.query({
+      url: ['https://www.xiaohongshu.com/*', 'https://m.xiaohongshu.com/*'],
+    });
+    if (allTabs.length) {
+      allTabs.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+      return allTabs[0];
+    }
+  }
+  return active || null;
+}
+
+async function onOpenPastedLink() {
+  const raw = $('paste-input').value.trim();
+  const errEl = $('paste-err');
+  errEl.hidden = true;
+  if (!raw) return $('paste-input').focus();
+  const url = extractXhsUrlFromText(raw);
+  if (!url) {
+    errEl.textContent = t(lang, 'page.badLink');
+    errEl.hidden = false;
+    return;
+  }
+  $('paste-input').value = '';
+  const target = await findTargetXhsTab();
+  if (target?.url && classifyXhsUrl(target.url)) {
+    await chrome.tabs.update(target.id, { url, active: true });
+  } else {
+    await chrome.tabs.create({ url, active: true });
+  }
+}
+
 function askBox(getSources) {
   const input = h('input', { type: 'text', placeholder: t(lang, 'page.askPlaceholder') });
   const out = h('div', { class: 'answer', hidden: true });
@@ -192,7 +318,7 @@ function askBox(getSources) {
     out.textContent = '…';
     try {
       settings = await loadSettings();
-      const sources = getSources();
+      const sources = annotateSources(getSources());
       const md = await answerFromSources(settings, q, answerLang(), sources);
       out.innerHTML = renderMarkdown(md, sources.map((s) => s.url));
     } catch (e) {
@@ -208,6 +334,7 @@ function askBox(getSources) {
 
 function renderNoteTools(note) {
   $('page-title').textContent = t(lang, 'page.note');
+  const initialMkt = analyzeMarketing(note);
   const result = h('div');
   const btn = h('button', { class: 'primary', textContent: `🌐 ${t(lang, 'page.translate')}` });
   btn.addEventListener('click', async () => {
@@ -220,6 +347,7 @@ function renderNoteTools(note) {
       result.replaceChildren(
         h('div', { class: 'card' }, [
           h('h4', { textContent: tr.title || note.title }),
+          marketingBanner(tr.marketing),
           tr.summary ? h('div', { class: 'label', textContent: t(lang, 'page.summary') }) : null,
           tr.summary ? h('p', { textContent: tr.summary }) : null,
           tr.body ? h('p', { textContent: tr.body }) : null,
@@ -237,19 +365,23 @@ function renderNoteTools(note) {
   $('page-body').replaceChildren(
     h('div', { class: 'card' }, [
       h('h4', { textContent: note.title || '(untitled)' }),
+      marketingBanner(initialMkt),
       meta ? h('div', { class: 'orig', textContent: meta }) : null,
       h('p', { class: 'orig', textContent: (note.desc || '').slice(0, 500) + ((note.desc || '').length > 500 ? '…' : '') }),
     ]),
     btn,
     result,
-    askBox(() => [note]),
+    askBox(() => [{ ...note, marketing: initialMkt }]),
   );
 }
 
 function renderSearchTools(info) {
   $('page-title').textContent = t(lang, 'page.search', { kw: info.keyword || '' });
-  const cards = info.cards.slice(0, 20);
+  const cards = annotateSources(info.cards.slice(0, 20));
+  const summaryEl = h('div', { class: 'mkt-summary', hidden: true });
   const list = h('ol', { class: 'sources' }, cards.map((c) => sourceItem(c)));
+  attachPromoFilter(summaryEl, list, cards);
+
   const btn = h('button', { class: 'primary', textContent: `🌐 ${t(lang, 'page.translateTitles')}` });
   btn.addEventListener('click', async () => {
     btn.disabled = true;
@@ -257,13 +389,14 @@ function renderSearchTools(info) {
       settings = await loadSettings();
       const titles = await translateTitles(settings, cards.map((c) => c.title || ''), answerLang());
       list.replaceChildren(...cards.map((c, i) => sourceItem(c, titles[i])));
+      attachPromoFilter(summaryEl, list, cards);
     } catch (e) {
       list.before(h('p', { class: 'err', textContent: errorMessage(e) }));
     } finally {
       btn.disabled = false;
     }
   });
-  $('page-body').replaceChildren(btn, list, askBox(() => cards));
+  $('page-body').replaceChildren(h('div', { class: 'row between sources-head' }, [btn, summaryEl]), list, askBox(() => cards));
 }
 
 let refreshTimer;
@@ -271,11 +404,15 @@ async function refreshPage() {
   clearTimeout(refreshTimer);
   const body = $('page-body');
   $('page-title').textContent = '';
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const tab = await findTargetXhsTab();
   const notXhs = () =>
     body.replaceChildren(
       h('p', { class: 'hint', textContent: t(lang, 'page.notXhs') }),
-      h('button', { class: 'ghost', textContent: t(lang, 'page.openXhs'), onclick: () => chrome.tabs.create({ url: 'https://www.xiaohongshu.com/explore' }) }),
+      h('button', {
+        class: 'ghost',
+        textContent: t(lang, 'page.openXhs'),
+        onclick: () => chrome.tabs.create({ url: 'https://www.xiaohongshu.com/explore' }),
+      }),
     );
   if (!tab?.url || !classifyXhsUrl(tab.url)) return notXhs();
   body.replaceChildren(h('p', { class: 'hint', textContent: '…' }));
@@ -324,18 +461,52 @@ async function renderGuide() {
 }
 
 // --------------------------------------------------------------- settings
-function presetFor(base) {
-  return PRESETS.find((p) => p.base === base.replace(/\/+$/, ''))?.id || 'custom';
+function fillModelList(providerId) {
+  const p = getProvider(providerId);
+  $('model-list').replaceChildren(...(p?.models || []).map((m) => h('option', { value: m })));
+  $('s-key').placeholder = p?.keyPlaceholder || 'sk-…';
 }
 
-function fillModelList(presetId) {
-  const p = PRESETS.find((x) => x.id === presetId);
-  $('model-list').replaceChildren(...(p?.models || []).map((m) => h('option', { value: m })));
+function renderEngineCards(activeId) {
+  const featured = PROVIDERS.filter((p) => p.featured);
+  $('engine-cards').replaceChildren(
+    ...featured.map((p) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: `engine-card ${activeId === p.id ? 'active' : ''}`,
+          onclick: () => selectProvider(p.id),
+        },
+        [h('span', { textContent: p.name }), h('small', { textContent: p.defaultModel })],
+      ),
+    ),
+  );
+}
+
+function selectProvider(providerId) {
+  // Stash current input key under the previous provider before switching
+  const prevId = $('s-preset').value || 'openai';
+  draftKeys[prevId] = $('s-key').value.trim();
+
+  $('s-preset').value = providerId;
+  const p = getProvider(providerId);
+  if (p) {
+    $('s-base').value = p.baseUrl;
+    $('s-model').value = p.defaultModel;
+  }
+  $('s-key').value = draftKeys[providerId] || '';
+  fillModelList(providerId);
+  renderEngineCards(providerId);
+  setStatus('');
 }
 
 function renderSettings() {
+  draftKeys = { ...(settings.apiKeys || {}) };
+  if (settings.apiKey) draftKeys[settings.provider] = settings.apiKey;
+
   $('s-preset').replaceChildren(
-    ...PRESETS.map((p) => h('option', { value: p.id, textContent: p.name })),
+    ...PROVIDERS.map((p) => h('option', { value: p.id, textContent: p.name })),
     h('option', { value: 'custom', textContent: t(lang, 'settings.custom') }),
   );
   $('s-ui').replaceChildren(
@@ -346,33 +517,47 @@ function renderSettings() {
     h('option', { value: '', textContent: t(lang, 'settings.sameAsUi') }),
     ...ANSWER_LANGUAGES.map((l) => h('option', { value: l.code, textContent: `${l.native} (${l.english})` })),
   );
+
+  const activeProvider = settings.provider || detectProviderId(settings.apiBaseUrl);
+  $('s-preset').value = activeProvider;
   $('s-base').value = settings.apiBaseUrl;
   $('s-key').value = settings.apiKey;
   $('s-model').value = settings.model;
+  $('s-marketing').checked = settings.flagMarketing !== false;
   $('s-ui').value = settings.uiLang;
   $('s-answer').value = settings.answerLang;
   $('s-deep').value = settings.deepReadCount;
   $('s-deep').max = DEEP_READ_MAX;
-  $('s-preset').value = presetFor(settings.apiBaseUrl);
-  fillModelList($('s-preset').value);
+  fillModelList(activeProvider);
+  renderEngineCards(activeProvider);
 }
 
 function formSettings() {
+  const provider = $('s-preset').value || detectProviderId($('s-base').value);
+  const currentKey = $('s-key').value.trim();
+  const nextKeys = { ...draftKeys };
+  if (currentKey) nextKeys[provider] = currentKey;
+  else delete nextKeys[provider];
+
   return sanitizeSettings({
     ...settings,
+    provider,
     apiBaseUrl: $('s-base').value,
-    apiKey: $('s-key').value,
+    apiKey: currentKey,
+    apiKeys: nextKeys,
     model: $('s-model').value,
+    flagMarketing: $('s-marketing').checked,
     uiLang: $('s-ui').value,
     answerLang: $('s-answer').value,
     deepReadCount: $('s-deep').value,
   });
 }
 
-/** Request host permission for a custom API endpoint. Must run inside a user gesture. */
+/** Request host permission for a non-pregranted custom API endpoint. Must run inside a user gesture. */
 async function ensureOriginPermission(baseUrl) {
   const u = new URL(baseUrl);
-  if (u.hostname === 'api.openai.com') return true;
+  if (PREGRANTED_HOSTS.has(u.hostname)) return true;
+  if (!chrome.permissions?.request) return true;
   return chrome.permissions.request({ origins: [`${u.protocol}//${u.hostname}/*`] });
 }
 
@@ -392,6 +577,7 @@ async function onSaveSettings(e) {
   const prevLang = lang;
   settings = await saveSettings(next);
   lang = resolveUiLang(settings.uiLang, navigator.language);
+  updateAiPill();
   if (lang !== prevLang) rerenderAll();
   setStatus(t(lang, 'settings.saved'), 'ok');
 }
@@ -402,7 +588,7 @@ async function onTestSettings() {
   try {
     if (!(await ensureOriginPermission(s.apiBaseUrl))) return setStatus(t(lang, 'settings.permissionDenied'), 'err');
     await testConnection(s);
-    setStatus(t(lang, 'settings.testOk'), 'ok');
+    setStatus(`${t(lang, 'settings.testOk')} (${formatActiveEngine(s)})`, 'ok');
   } catch (e) {
     setStatus(errorMessage(e), 'err');
   }
@@ -411,6 +597,7 @@ async function onTestSettings() {
 // -------------------------------------------------------------------- init
 function rerenderAll() {
   applyI18n();
+  updateAiPill();
   renderGuide();
   renderSettings();
   if (!$('tab-page').hidden) refreshPage();
@@ -421,6 +608,7 @@ async function init() {
   lang = resolveUiLang(settings.uiLang, navigator.language);
   $('repo-link').href = REPO_URL;
 
+  $('ai-pill').addEventListener('click', () => showTab('settings'));
   for (const b of document.querySelectorAll('.tabs button')) b.addEventListener('click', () => showTab(b.dataset.tab));
   $('ask').addEventListener('click', onAsk);
   $('q').addEventListener('keydown', (e) => {
@@ -431,6 +619,8 @@ async function init() {
     await chrome.storage.local.set({ history: [] });
     renderHistory([]);
   });
+  $('paste-open').addEventListener('click', onOpenPastedLink);
+  $('paste-input').addEventListener('keydown', (e) => e.key === 'Enter' && onOpenPastedLink());
   $('page-refresh').addEventListener('click', refreshPage);
   $('guide-reset').addEventListener('click', async () => {
     await chrome.storage.local.set({ guideDone: [] });
@@ -438,16 +628,29 @@ async function init() {
   });
   $('settings-form').addEventListener('submit', onSaveSettings);
   $('s-test').addEventListener('click', onTestSettings);
+
+  let prevPreset = settings.provider || detectProviderId(settings.apiBaseUrl);
+  $('s-preset').addEventListener('focus', () => {
+    prevPreset = $('s-preset').value;
+  });
   $('s-preset').addEventListener('change', () => {
-    const p = PRESETS.find((x) => x.id === $('s-preset').value);
-    fillModelList($('s-preset').value);
+    draftKeys[prevPreset] = $('s-key').value.trim();
+    const nextId = $('s-preset').value;
+    prevPreset = nextId;
+    const p = getProvider(nextId);
     if (p) {
-      $('s-base').value = p.base;
-      $('s-model').value = p.models[0];
+      $('s-base').value = p.baseUrl;
+      $('s-model').value = p.defaultModel;
     }
+    $('s-key').value = draftKeys[nextId] || '';
+    fillModelList(nextId);
+    renderEngineCards(nextId);
   });
   $('s-base').addEventListener('input', () => {
-    $('s-preset').value = presetFor($('s-base').value.trim());
+    const inferred = detectProviderId($('s-base').value.trim());
+    $('s-preset').value = inferred;
+    prevPreset = inferred;
+    renderEngineCards(inferred);
   });
 
   chrome.tabs.onActivated.addListener(scheduleRefresh);
