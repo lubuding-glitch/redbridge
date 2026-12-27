@@ -169,6 +169,13 @@ button.link { background: none; border: 0; color: var(--red); cursor: pointer; f
 .answer ul, .answer ol { margin: 6px 0; padding-left: 20px; }
 a.cite, span.cite { color: var(--red); text-decoration: none; font-size: .85em; vertical-align: super; margin-left: 1px; }
 
+.followups { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.followup-turn { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: color-mix(in srgb, var(--soft) 25%, var(--bg)); }
+.followup-q { font-weight: 600; font-size: 13px; color: var(--red); margin-bottom: 4px; }
+.followup-a p { margin: 4px 0; }
+.followup-a ul, .followup-a ol { margin: 4px 0; padding-left: 20px; }
+.followup-bar { margin-top: 8px; }
+
 /* Marketing / Promotional flags */
 .sources-head { align-items: baseline; flex-wrap: wrap; gap: 6px; }
 .mkt-summary { font-size: 12px; color: var(--warn-fg); display: flex; align-items: center; gap: 8px; }

@@ -7,7 +7,7 @@ import { ANSWER_LANGUAGES } from '../lib/languages.js';
 import { renderMarkdown } from '../lib/markdown.js';
 import { buildSearchUrl, classifyXhsUrl, extractXhsUrlFromText } from '../lib/url.js';
 import { isLocalEndpoint, LlmError } from '../lib/llm.js';
-import { translateNote, translateTitles, answerFromSources, testConnection } from '../lib/ai.js';
+import { translateNote, translateTitles, answerFromSources, askFollowUp, testConnection } from '../lib/ai.js';
 import { research, ResearchError, extractFromTab, getWorkTabId } from './research.js';
 
 const REPO_URL = 'https://github.com/lubuding-glitch/redbridge';
@@ -18,6 +18,7 @@ let settings;
 let draftKeys = {}; // tracks per-provider API keys while editing Settings
 let lang = 'en';
 let abortCtrl = null;
+let currentResult = null; // active Ask result + followUps thread
 
 // ------------------------------------------------------------------ utils
 function h(tag, props = {}, children = []) {
@@ -154,8 +155,9 @@ async function onAsk() {
       abortCtrl.signal,
     );
     progress.finish();
-    renderResult(res);
-    await pushHistory({ q, ...res, at: Date.now() });
+    const entry = { q, ...res, followUps: [], at: Date.now() };
+    renderResult(entry);
+    await pushHistory(entry);
   } catch (e) {
     $('progress').hidden = true;
     if (e instanceof ResearchError && e.code === 'aborted') return;
@@ -221,15 +223,66 @@ function attachPromoFilter(summaryEl, listEl, items) {
   summaryEl.hidden = false;
 }
 
-function renderResult({ q, understood, keywords = [], sources = [], answer }) {
+function renderFollowUps(followUps = [], citeUrls = []) {
+  $('followups').replaceChildren(
+    ...followUps.map((turn) =>
+      h('div', { class: 'followup-turn' }, [
+        h('div', { class: 'followup-q', textContent: `↳ ${turn.q}` }),
+        h('div', { class: 'followup-a', html: renderMarkdown(turn.a, citeUrls) }),
+      ]),
+    ),
+  );
+}
+
+async function onFollowUp() {
+  if (!currentResult?.answer || !currentResult?.sources?.length) return;
+  const input = $('followup-q');
+  const nextQuestion = input.value.trim();
+  if (!nextQuestion) return input.focus();
+  settings = await loadSettings();
+  updateAiPill();
+  if (!hasUsableAi()) {
+    showNotice(t(lang, 'err.noKey'), { label: t(lang, 'tab.settings'), onClick: () => showTab('settings') });
+    return;
+  }
+  const btn = $('followup-btn');
+  btn.disabled = true;
+  input.disabled = true;
+  try {
+    const reply = await askFollowUp(settings, {
+      question: currentResult.q || $('q').value.trim(),
+      answer: currentResult.answer,
+      followUps: currentResult.followUps || [],
+      nextQuestion,
+      answerLang: answerLang(),
+      sources: currentResult.sources,
+    });
+    currentResult.followUps = [...(currentResult.followUps || []), { q: nextQuestion, a: reply }];
+    input.value = '';
+    renderFollowUps(currentResult.followUps, currentResult.sources.map((s) => s.url));
+    await pushHistory({ ...currentResult, at: currentResult.at || Date.now() });
+  } catch (e) {
+    showNotice(errorMessage(e));
+  } finally {
+    btn.disabled = false;
+    input.disabled = false;
+  }
+}
+
+function renderResult({ q, understood, keywords = [], sources = [], answer, followUps = [], at }) {
   const annotated = annotateSources(sources);
+  const questionText = q || $('q').value.trim();
+  currentResult = { q: questionText, understood, keywords, sources: annotated, answer, followUps, at };
   if (q) $('q').value = q;
   $('understood').textContent = understood ? `${t(lang, 'result.understood')}: ${understood}` : '';
   $('keywords').replaceChildren(
     ...keywords.map((kw) => h('a', { href: buildSearchUrl(kw), target: '_blank', rel: 'noopener', textContent: kw })),
   );
-  if (answer) $('answer').innerHTML = renderMarkdown(answer, annotated.map((s) => s.url));
+  const citeUrls = annotated.map((s) => s.url);
+  if (answer) $('answer').innerHTML = renderMarkdown(answer, citeUrls);
   else $('answer').replaceChildren(h('p', { textContent: t(lang, 'result.noResults') }));
+  renderFollowUps(followUps, citeUrls);
+  $('followup-bar').hidden = !(answer && annotated.length);
   $('sources').replaceChildren(...annotated.map((s) => sourceItem(s)));
   attachPromoFilter($('mkt-summary'), $('sources'), annotated);
   $('result').hidden = false;
@@ -244,13 +297,16 @@ async function getHistory() {
 async function pushHistory(entry) {
   const slim = {
     ...entry,
-    sources: (entry.sources || []).map(({ title, author, likes, url, keyword, marketing }) => ({
+    followUps: (entry.followUps || []).slice(-10),
+    sources: (entry.sources || []).map(({ title, author, likes, url, keyword, marketing, desc, comments }) => ({
       title,
       author,
       likes,
       url,
       keyword,
       marketing,
+      ...(desc ? { desc: String(desc).slice(0, 1500) } : {}),
+      ...(comments?.length ? { comments: comments.slice(0, 5) } : {}),
     })),
   };
   const list = [slim, ...(await getHistory()).filter((x) => x.q !== entry.q)].slice(0, HISTORY_MAX);
@@ -615,6 +671,8 @@ async function init() {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) onAsk();
   });
   $('stop').addEventListener('click', () => abortCtrl?.abort());
+  $('followup-btn').addEventListener('click', onFollowUp);
+  $('followup-q').addEventListener('keydown', (e) => e.key === 'Enter' && onFollowUp());
   $('history-clear').addEventListener('click', async () => {
     await chrome.storage.local.set({ history: [] });
     renderHistory([]);

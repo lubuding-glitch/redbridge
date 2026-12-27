@@ -105,6 +105,21 @@ export function buildAnswerMessages(question, answerLang, sources) {
   ];
 }
 
+export function buildFollowUpMessages({ question, answer, followUps = [], nextQuestion, answerLang, sources = [] }) {
+  const base = buildAnswerMessages(question, answerLang, sources);
+  base[0].content +=
+    '\nThis is a follow-up question in the same conversation. Answer strictly from the sources already provided; if those sources do not cover the new angle, state that clearly so the user knows to run a fresh search.';
+  const msgs = [...base, { role: 'assistant', content: String(answer ?? '').trim() }];
+  for (const turn of followUps.slice(-6)) {
+    if (turn?.q && turn?.a) {
+      msgs.push({ role: 'user', content: String(turn.q).trim() });
+      msgs.push({ role: 'assistant', content: String(turn.a).trim() });
+    }
+  }
+  msgs.push({ role: 'user', content: String(nextQuestion ?? '').trim() });
+  return msgs;
+}
+
 // ---------------------------------------------------------------------------
 // 3. Translate a single note (+ marketing / soft-ad assessment)
 // ---------------------------------------------------------------------------
