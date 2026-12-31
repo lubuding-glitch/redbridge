@@ -292,6 +292,23 @@
         ai_flagged: 'Werblicher Ton',
       },
     },
+    id: {
+      translate: 'Terjemahkan',
+      working: 'Menerjemahkan…',
+      close: 'Tutup',
+      summary: 'Poin utama',
+      comments: 'Komentar',
+      likely: 'Pemasaran / Iklan',
+      possible: 'Mungkin promosi',
+      reasons: {
+        sponsored: 'Bersponsor / PR',
+        lead_gen: 'Corong DM / WeChat',
+        commercial_account: 'Akun komersial',
+        promo_pitch: 'Kode promo / promosi toko',
+        clickbait_template: 'Templat umpan klik',
+        ai_flagged: 'Nada promosi',
+      },
+    },
     'zh-CN': {
       translate: '翻译',
       working: '翻译中…',
